@@ -1,0 +1,14 @@
+torch
+torchvision
+transformers
+datasets
+mlflow
+boto3
+streamlit
+opencv-python
+Pillow
+scikit-learn
+pandas
+numpy
+matplotlib
+tqdm

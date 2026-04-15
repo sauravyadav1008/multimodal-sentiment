@@ -1,0 +1,50 @@
+name: Retrain and Redeploy
+
+on:
+  push:
+    paths:
+      - 'data/**'  # triggers when new data is pushed
+  workflow_dispatch:  # allows manual trigger from GitHub UI
+
+jobs:
+  retrain-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers boto3 Pillow scikit-learn pandas numpy mlflow
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-south-1
+
+      - name: Log in to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v1
+
+      - name: Build and push Docker image
+        run: |
+          docker build --platform linux/amd64 --provenance=false \
+            -t multimodal-sentiment-lambda .
+          docker tag multimodal-sentiment-lambda:latest \
+            875219073559.dkr.ecr.ap-south-1.amazonaws.com/multimodal-sentiment-lambda:latest
+          docker push \
+            875219073559.dkr.ecr.ap-south-1.amazonaws.com/multimodal-sentiment-lambda:latest
+
+      - name: Update Lambda function
+        run: |
+          aws lambda update-function-code \
+            --function-name multimodal-sentiment \
+            --image-uri 875219073559.dkr.ecr.ap-south-1.amazonaws.com/multimodal-sentiment-lambda:latest \
+            --region ap-south-1
